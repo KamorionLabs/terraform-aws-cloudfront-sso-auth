@@ -193,6 +193,8 @@ locals {
     SAML_COOKIE_NAME              = local.cookie_name
     SAML_AUTH_HOST                = var.auth_host
     SAML_NAME_ID_FORMAT           = local.name_id_format_urn
+    SAML_HOST_ROLES               = jsonencode(var.host_roles)
+    SAML_ROLE_CLAIM               = var.role_claim
   }
 
   # Hash of the build inputs, known at plan time: the sources and the baked-in

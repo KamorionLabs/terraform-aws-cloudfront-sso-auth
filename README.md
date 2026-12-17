@@ -192,6 +192,21 @@ bypass_headers = { "x-amzn-waf-trusted" = "bypass" } # WAF insert_header "truste
 
 AWS WAF prefixes inserted headers with `x-amzn-waf-` but does not strip one sent by the client: **the same ACL must block requests already carrying an `x-amzn-waf-*` header**, otherwise anyone can skip the SSO.
 
+### One application, one group per host (`host_roles`, Lambda@Edge only)
+
+An IdP application signs in every user assigned to it, and the module trusts any assertion it signs. To share one instance, and one distribution, between applications that each have their own users, give the IdP application one app role per application, assign each role to the group of that application, and map the hosts to the roles:
+
+```hcl
+host_roles = {
+  "docs.example.com"  = ["docs"]
+  "tools.example.com" = ["tools", "admin"]
+}
+```
+
+Microsoft Entra ID sends the roles assigned to the user (directly or through a group) in the `role` claim of the assertion (`role_claim`). The ACS answers `403` to a user holding none of the roles of the host, and binds the session token of a listed host to that host: a session copied from `docs.example.com` is refused on `tools.example.com`. Hosts not listed accept any user the application signs in.
+
+Per-host session mode only (no `cookie_domain`), and with the `protect` Lambda: the `sso-check` CloudFront Function does not know `host_roles` and refuses the bound tokens.
+
 ### Composing with an existing CloudFront Function
 
 A behavior takes one function per event. Compose the check into the existing one (about 2 KB of the 10 KB limit):
@@ -235,6 +250,8 @@ Associate them with `event_type = "origin-request"` and an origin request policy
 | `cookie_name` | Session cookie name; must differ between instances whose cookies can reach the same host | `"sso_auth"` |
 | `name_id_format` | NameID format requested: `transient`, `persistent`, `emailAddress`, `unspecified` | `"transient"` |
 | `bypass_headers` | `{ name = value }` (lowercase) letting a request through `protect` without a session | `{}` |
+| `host_roles` | `{ host = [role, ...] }`: IdP app roles required per host (per-host mode, `protect` only) | `{}` |
+| `role_claim` | Assertion attribute carrying the app roles | Entra ID `role` claim |
 | `lambda_memory_size` | Memory per function (`login`, `acs`, `metadata`, `protect`); above 128 MB needs origin-request | `{}` (128 MB) |
 | `sign_authn_requests` | Sign the SAML AuthnRequests | `false` |
 | `name_prefix` | Prefix of the resource names | `""` (`name`) |
@@ -264,9 +281,11 @@ Requirements: Terraform or OpenTofu >= 1.5; providers `aws` >= 5.0 (with an `aws
 - `x-sso-user-email`, forwarded to the origin for authenticated requests, is always removed from the viewer request first.
 - The static asset passthrough depends on the request line only (`GET`/`HEAD`, asset extension, no `;` path parameter), never on `Sec-Fetch-Dest` or any other client header.
 - `/saml/login` and the ACS only follow same-site relay targets (no open redirect).
+- With `host_roles`, the MAC of a listed host's token also covers the host (`<audience>@<host>`): a token is valid on the host it was issued for only.
 
 ## Upgrading
 
+- **To 1.6.0**: nothing to change; `host_roles` is empty by default and tokens stay as they were.
 - **To 1.5.0**: the Lambda code hash is now computed at plan time from the sources and the configuration, instead of read from the zip. A fresh checkout (CI runner) no longer plans a rebuild, a Lambda update and new Lambda@Edge associations on every run when nothing changed. The configuration reaches the build through environment variables, `.saml-config.json` is gone. The first apply publishes the Lambdas once (new hash) and destroys `local_file.saml_config`; the `archive` and `local` providers stay required for that apply. The apply now also needs `python3`, which zips the package.
 - **To 1.4.2**: 1.4.1 passed the build directory to the build command relative to the root module instead of `lambda/` ("cp: target ... is not a directory"). Use 1.4.2 instead.
 - **To 1.4.1**: fix for several instances in one configuration (`for_each`, or several module blocks): they shared one build directory, raced (failed `npm ci`, unreadable zip) or shipped one instance's configuration in another's Lambdas. Each instance now builds in `lambda/.build/<name>`. Re-apply every instance.
