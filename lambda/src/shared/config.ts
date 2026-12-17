@@ -29,6 +29,15 @@ export const secrets = {
   bypassHeaders: 'PLACEHOLDER_BYPASS_HEADERS',
 };
 
+function parseHostRoles(json: string): Record<string, string[]> {
+  try {
+    const parsed = JSON.parse(json);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 export const config = {
   acsPath: '/saml/acs',
   metadataPath: '/saml/metadata.xml',
@@ -45,6 +54,13 @@ export const config = {
   // NameID format requested from the IdP and declared in the SP metadata,
   // injected at build time; must match the IdP application's Subject format.
   nameIdFormat: 'PLACEHOLDER_NAME_ID_FORMAT',
+
+  // Per-host authorization, injected at build time (host_roles): JSON object
+  // { host: [role, ...] } of the IdP application roles a user needs on a host,
+  // read from the assertion attribute roleClaim. Hosts not listed accept any
+  // user the IdP signs in.
+  hostRoles: parseHostRoles('PLACEHOLDER_HOST_ROLES'),
+  roleClaim: 'PLACEHOLDER_ROLE_CLAIM',
 
   // Session cookie lifetime in seconds, injected at build time by
   // scripts/inject-config.js. Decoupled from the SAML assertion's short

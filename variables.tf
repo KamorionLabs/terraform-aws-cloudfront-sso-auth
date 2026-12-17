@@ -138,3 +138,25 @@ variable "auth_host" {
     error_message = "auth_host requires cookie_domain and must be a host under it."
   }
 }
+
+variable "host_roles" {
+  description = "Per-host authorization, as { host = [role, ...] }: the IdP application roles (Microsoft Entra ID app roles, in the role_claim attribute of the assertion) of which a user needs one to get a session on the host; the ACS answers 403 otherwise. Hosts not listed accept any user the IdP signs in. The session token of a listed host is bound to it, so that a session of one host is refused on another, and the sso-check CloudFront Function refuses it: protect such hosts with the protect Lambda. Per-host session mode only (no cookie_domain): a parent-domain cookie would carry one host's session to the others."
+  type        = map(list(string))
+  default     = {}
+
+  validation {
+    condition     = length(var.host_roles) == 0 || var.cookie_domain == ""
+    error_message = "host_roles requires the per-host session mode: leave cookie_domain (and auth_host) empty."
+  }
+
+  validation {
+    condition     = alltrue([for host, roles in var.host_roles : host == lower(host) && length(roles) > 0])
+    error_message = "host_roles: hosts must be lowercase and list at least one role."
+  }
+}
+
+variable "role_claim" {
+  description = "Name of the assertion attribute carrying the IdP application roles, read for host_roles. The default is the role claim of Microsoft Entra ID, sent for the app roles assigned to the user (directly or through a group)."
+  type        = string
+  default     = "http://schemas.microsoft.com/ws/2008/06/identity/claims/role"
+}

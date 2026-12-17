@@ -7,6 +7,7 @@ import type {
 import type * as Samlify from 'samlify';
 import { spMetadata, idpMetadata, config, secrets, shouldSignAuthnRequests, bypassHeaders } from '../shared/config';
 import { verifyToken } from '../shared/utils/token';
+import { boundHost } from '../shared/utils/roles';
 import { getDomain, readCookieValues } from '../shared/utils/cloudfront';
 import { acsHost, clearedCookie, relayStateFor } from '../shared/utils/session';
 import { hasBypassHeader } from '../shared/utils/bypass';
@@ -159,7 +160,7 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
     // parent-domain cookie and a host-only one can coexist)
     if (headers.cookie) {
       const tokenDetails = readCookieValues(headers.cookie, config.cookieName)
-        .map((token) => verifyToken(token))
+        .map((token) => verifyToken(token, boundHost(domain)))
         .find((details) => details !== null);
       if (tokenDetails) {
         console.log('Valid token found');

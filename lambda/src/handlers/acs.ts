@@ -14,6 +14,7 @@ import { spMetadata, idpMetadata, config, secrets } from '../shared/config';
 import { signToken, isValidAudience } from '../shared/utils/token';
 import { getDomain } from '../shared/utils/cloudfront';
 import { cookieAttributes, redirectTarget } from '../shared/utils/session';
+import { boundHost, isAuthorized, rolesFromAttributes } from '../shared/utils/roles';
 
 const idp = identityProvider({
   metadata: idpMetadata,
@@ -23,6 +24,21 @@ const invalidRequest: CloudFrontRequestResult = {
   status: '400',
   statusDescription: 'Invalid SAML Payload',
   body: 'Invalid SAML Payload',
+  bodyEncoding: 'text',
+  headers: {
+    'cache-control': [
+      {
+        key: 'Cache-Control',
+        value: 'no-cache, no-store, must-revalidate',
+      },
+    ],
+  },
+};
+
+const forbidden: CloudFrontRequestResult = {
+  status: '403',
+  statusDescription: 'Access Forbidden',
+  body: 'Access Forbidden',
   bodyEncoding: 'text',
   headers: {
     'cache-control': [
@@ -130,6 +146,16 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
         const userEmail = parseResult.extract.nameID || '';
         console.log('User email extracted:', userEmail);
 
+        // Per-host authorization (host_roles): the application roles of the
+        // assertion must include one required on this host. Per-host mode only,
+        // so the host of the ACS is the host of the session.
+        const roles = rolesFromAttributes(parseResult.extract.attributes, config.roleClaim);
+        if (audienceValid && assertionExpiry > now && !isAuthorized(domain, roles)) {
+          console.error('User not authorized on host:', domain, 'Roles:', JSON.stringify(roles));
+          callback(null, forbidden);
+          return;
+        }
+
         if (audienceValid && assertionExpiry > now) {
           // Back to where the login started, validated: a same-host path, or
           // with an auth host an https URL under the cookie domain.
@@ -139,7 +165,7 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
           // Signed session token, valid for the whole session rather than the
           // assertion window. Verified at the edge by the sso-check CloudFront
           // Function and by the protect Lambda.
-          const sessionToken = signToken(userEmail, sessionExpiry / 1000);
+          const sessionToken = signToken(userEmail, sessionExpiry / 1000, boundHost(domain));
           console.log('Session token signed');
 
           // Cookie expiry matches the session lifetime.

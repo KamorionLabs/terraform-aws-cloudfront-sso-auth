@@ -32,6 +32,8 @@ if (fs.existsSync(SAML_CONFIG_FILE)) {
     cookieName: jsonConfig.cookieName || 'sso_auth',
     authHost: jsonConfig.authHost || '',
     nameIdFormat: jsonConfig.nameIdFormat || 'urn:oasis:names:tc:SAML:2.0:nameid-format:transient',
+    hostRoles: jsonConfig.hostRoles || '{}',
+    roleClaim: jsonConfig.roleClaim || 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role',
   };
 } else {
   // Environment variables, set by Terraform
@@ -49,6 +51,8 @@ if (fs.existsSync(SAML_CONFIG_FILE)) {
     cookieName: process.env.SAML_COOKIE_NAME || 'sso_auth',
     authHost: process.env.SAML_AUTH_HOST || '',
     nameIdFormat: process.env.SAML_NAME_ID_FORMAT || 'urn:oasis:names:tc:SAML:2.0:nameid-format:transient',
+    hostRoles: process.env.SAML_HOST_ROLES || '{}',
+    roleClaim: process.env.SAML_ROLE_CLAIM || 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role',
   };
 }
 
@@ -77,6 +81,8 @@ content = content.replace(/'PLACEHOLDER_COOKIE_DOMAIN'/g, JSON.stringify(config.
 content = content.replace(/'PLACEHOLDER_COOKIE_NAME'/g, JSON.stringify(config.cookieName));
 content = content.replace(/'PLACEHOLDER_AUTH_HOST'/g, JSON.stringify(config.authHost));
 content = content.replace(/'PLACEHOLDER_NAME_ID_FORMAT'/g, JSON.stringify(config.nameIdFormat));
+content = content.replace(/'PLACEHOLDER_HOST_ROLES'/g, JSON.stringify(config.hostRoles));
+content = content.replace(/'PLACEHOLDER_ROLE_CLAIM'/g, JSON.stringify(config.roleClaim));
 
 // Write back
 fs.writeFileSync(CONFIG_FILE, content);

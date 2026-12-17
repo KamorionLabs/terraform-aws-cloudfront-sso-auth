@@ -133,3 +133,7 @@ jobs:
       - name: Protect static passthrough
         working-directory: .
         run: node tests/protect-static.test.mjs
+
+      - name: Per-host authorization
+        working-directory: .
+        run: node tests/host-roles.test.mjs
