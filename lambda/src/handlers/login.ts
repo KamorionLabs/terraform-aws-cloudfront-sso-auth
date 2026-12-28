@@ -28,13 +28,12 @@ const invalidRequest: CloudFrontRequestResult = {
  * Entry point of the SAML flow when the session is checked by the sso-check
  * CloudFront Function: builds the AuthnRequest and redirects to Identity Center.
  */
-export const handler: CloudFrontRequestHandler = (event, context, callback) => {
+export const handler: CloudFrontRequestHandler = async (event) => {
   try {
     const request = event.Records[0].cf.request;
     const domain = getDomain(request.headers);
     if (!domain) {
-      callback(null, invalidRequest);
-      return;
+      return invalidRequest;
     }
 
     const relay = parseQueryString(request.querystring || '').relay;
@@ -47,16 +46,16 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
     sp.entitySetting.relayState = relayStateFor(domain, typeof relay === 'string' ? relay : '/');
     const { context: loginRequestUrl } = sp.createLoginRequest(idp, 'redirect');
 
-    callback(null, {
+    return {
       status: '302',
       statusDescription: 'Found',
       headers: {
         location: [{ key: 'Location', value: loginRequestUrl }],
         'cache-control': noStore,
       },
-    });
+    };
   } catch (error) {
     console.error('Login handler error:', (error as Error).message);
-    callback(null, invalidRequest);
+    return invalidRequest;
   }
 };

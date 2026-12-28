@@ -76,7 +76,7 @@ export function isStaticSubresource(method: string, uri: string): boolean {
  * Validates SSO authentication cookie on each request.
  * Redirects to Identity Center login if not authenticated.
  */
-export const handler: CloudFrontRequestHandler = (event, context, callback) => {
+export const handler: CloudFrontRequestHandler = async (event) => {
   console.log('Protect handler invoked - v0.1.4');
   try {
     const request = event.Records[0].cf.request;
@@ -88,8 +88,7 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
     // Skip auth for SAML endpoints
     if (uri === config.acsPath || uri === config.metadataPath) {
       console.log('Skipping auth for SAML endpoint');
-      callback(null, request);
-      return;
+      return request;
     }
 
     // Handle logout - clear cookie and redirect to home
@@ -119,8 +118,7 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
           ],
         },
       };
-      callback(null, logoutResponse);
-      return;
+      return logoutResponse;
     }
 
     // Never trust an identity header sent by the viewer.
@@ -130,8 +128,7 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
     // trusted marker): they are already authorised upstream, no session needed.
     if (hasBypassHeader(headers, bypassHeaders)) {
       console.log('Skipping auth for bypass header');
-      callback(null, request);
-      return;
+      return request;
     }
 
     // Skip auth for passive static sub-resources so they are never redirected
@@ -140,16 +137,14 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
     // gated. Done before the SAML SP is built to also save work on every asset.
     if (isStaticSubresource(request.method, uri)) {
       console.log('Skipping auth for static sub-resource:', uri);
-      callback(null, request);
-      return;
+      return request;
     }
 
     const domain = getDomain(headers);
     console.log('Domain:', domain);
     if (!domain) {
       console.error('Could not extract domain from headers');
-      callback(null, invalidRequest);
-      return;
+      return invalidRequest;
     }
 
 
@@ -213,8 +208,7 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
         },
       };
       console.log('Redirecting to Identity Center');
-      callback(null, response);
-      return;
+      return response;
     }
 
     // Access granted - forward request to origin with user identity header
@@ -229,11 +223,11 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
       console.log('Added x-sso-user-email header:', userEmail);
     }
 
-    callback(null, request);
+    return request;
   } catch (error) {
     console.error('Protect handler error:', error);
     console.error('Error message:', (error as Error).message);
     console.error('Error stack:', (error as Error).stack);
-    callback(null, invalidRequest);
+    return invalidRequest;
   }
 };

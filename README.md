@@ -285,6 +285,7 @@ Requirements: Terraform or OpenTofu >= 1.5; providers `aws` >= 5.0 (with an `aws
 
 ## Upgrading
 
+- **To 1.7.0**: the Lambda@Edge functions run on `nodejs24.x` (`nodejs22.x` reaches end of support on 2027-04-30), nothing to change. Their handlers are now `async`: from Node.js 24, Lambda refuses to run a handler taking a callback. The first apply publishes the four Lambdas once; sessions stay valid.
 - **To 1.6.0**: nothing to change; `host_roles` is empty by default and tokens stay as they were.
 - **To 1.5.0**: the Lambda code hash is now computed at plan time from the sources and the configuration, instead of read from the zip. A fresh checkout (CI runner) no longer plans a rebuild, a Lambda update and new Lambda@Edge associations on every run when nothing changed. The configuration reaches the build through environment variables, `.saml-config.json` is gone. The first apply publishes the Lambdas once (new hash) and destroys `local_file.saml_config`; the `archive` and `local` providers stay required for that apply. The apply now also needs `python3`, which zips the package.
 - **To 1.4.2**: 1.4.1 passed the build directory to the build command relative to the root module instead of `lambda/` ("cp: target ... is not a directory"). Use 1.4.2 instead.
