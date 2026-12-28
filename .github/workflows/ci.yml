@@ -22,7 +22,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: lambda/package-lock.json
 
@@ -76,7 +76,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Terraform Test (no plan change on a fresh checkout)
         run: terraform init -backend=false && terraform test
@@ -97,7 +97,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: lambda/package-lock.json
 
@@ -137,3 +137,7 @@ jobs:
       - name: Per-host authorization
         working-directory: .
         run: node tests/host-roles.test.mjs
+
+      - name: Handlers on the Node.js 24 runtime contract, full sign-in
+        working-directory: .
+        run: node tests/handlers.test.mjs

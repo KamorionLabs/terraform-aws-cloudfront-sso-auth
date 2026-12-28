@@ -68,7 +68,7 @@ function getBody(body: CloudFrontRequest['body']): string | undefined {
  * Handles SAML assertion callback from Identity Center.
  * Validates the assertion and sets authentication cookie.
  */
-export const handler: CloudFrontRequestHandler = (event, context, callback) => {
+export const handler: CloudFrontRequestHandler = async (event) => {
   console.log('ACS handler invoked');
   const method = event.Records[0].cf.request.method || '';
   console.log('Method:', method);
@@ -76,23 +76,20 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
   // ACS endpoint only accepts POST
   if (method.toLowerCase() !== 'post') {
     console.error('Invalid method, expected POST, got:', method);
-    callback(null, invalidRequest);
-    return;
+    return invalidRequest;
   }
 
   const payload = getBody(event.Records[0].cf.request.body);
   if (!payload) {
     console.error('No payload in request body');
-    callback(null, invalidRequest);
-    return;
+    return invalidRequest;
   }
   console.log('Payload length:', payload.length);
 
   const domain = getDomain(event.Records[0].cf.request.headers);
   if (!domain) {
     console.error('Could not extract domain from headers');
-    callback(null, invalidRequest);
-    return;
+    return invalidRequest;
   }
   console.log('Domain:', domain);
 
@@ -119,96 +116,89 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
     console.log('SAMLResponse present:', !!payloadAsObject.SAMLResponse);
     console.log('RelayState:', payloadAsObject.RelayState);
 
-    sp.parseLoginResponse(idp, 'post', { body: payloadAsObject })
-      .then((parseResult) => {
-        console.log('SAML parse successful');
-        console.log('Audience:', parseResult.extract.audience);
-        console.log('Conditions:', JSON.stringify(parseResult.extract.conditions));
-        console.log('NameID:', parseResult.extract.nameID);
+    const parseResult = await sp.parseLoginResponse(idp, 'post', { body: payloadAsObject });
+    console.log('SAML parse successful');
+    console.log('Audience:', parseResult.extract.audience);
+    console.log('Conditions:', JSON.stringify(parseResult.extract.conditions));
+    console.log('NameID:', parseResult.extract.nameID);
 
-        // Assertion freshness: the SAML Conditions/notOnOrAfter window is short
-        // (minutes) and is only used here to reject stale/replayed assertions at
-        // login time.
-        const assertionExpiry = new Date(parseResult.extract.conditions.notOnOrAfter).getTime();
-        const now = new Date().getTime();
-        console.log('Assertion expiry:', assertionExpiry, 'Now:', now, 'Fresh:', assertionExpiry > now);
+    // Assertion freshness: the SAML Conditions/notOnOrAfter window is short
+    // (minutes) and is only used here to reject stale/replayed assertions at
+    // login time.
+    const assertionExpiry = new Date(parseResult.extract.conditions.notOnOrAfter).getTime();
+    const now = new Date().getTime();
+    console.log('Assertion expiry:', assertionExpiry, 'Now:', now, 'Fresh:', assertionExpiry > now);
 
-        // Session lifetime is decoupled from the (short) assertion window so that
-        // long-running flows (e.g. multi-step booking tunnels) are not re-prompted
-        // for SSO mid-session.
-        const sessionExpiry = now + config.sessionDurationSeconds * 1000;
-        console.log('Session expiry:', sessionExpiry, 'Duration (s):', config.sessionDurationSeconds);
+    // Session lifetime is decoupled from the (short) assertion window so that
+    // long-running flows (e.g. multi-step booking tunnels) are not re-prompted
+    // for SSO mid-session.
+    const sessionExpiry = now + config.sessionDurationSeconds * 1000;
+    console.log('Session expiry:', sessionExpiry, 'Duration (s):', config.sessionDurationSeconds);
 
-        const audienceValid = isValidAudience(parseResult.extract.audience);
-        console.log('Audience valid:', audienceValid);
+    const audienceValid = isValidAudience(parseResult.extract.audience);
+    console.log('Audience valid:', audienceValid);
 
-        // Extract user email from SAML nameID
-        const userEmail = parseResult.extract.nameID || '';
-        console.log('User email extracted:', userEmail);
+    // Extract user email from SAML nameID
+    const userEmail = parseResult.extract.nameID || '';
+    console.log('User email extracted:', userEmail);
 
-        // Per-host authorization (host_roles): the application roles of the
-        // assertion must include one required on this host. Per-host mode only,
-        // so the host of the ACS is the host of the session.
-        const roles = rolesFromAttributes(parseResult.extract.attributes, config.roleClaim);
-        if (audienceValid && assertionExpiry > now && !isAuthorized(domain, roles)) {
-          console.error('User not authorized on host:', domain, 'Roles:', JSON.stringify(roles));
-          callback(null, forbidden);
-          return;
-        }
+    // Per-host authorization (host_roles): the application roles of the
+    // assertion must include one required on this host. Per-host mode only,
+    // so the host of the ACS is the host of the session.
+    const roles = rolesFromAttributes(parseResult.extract.attributes, config.roleClaim);
+    if (audienceValid && assertionExpiry > now && !isAuthorized(domain, roles)) {
+      console.error('User not authorized on host:', domain, 'Roles:', JSON.stringify(roles));
+      return forbidden;
+    }
 
-        if (audienceValid && assertionExpiry > now) {
-          // Back to where the login started, validated: a same-host path, or
-          // with an auth host an https URL under the cookie domain.
-          const location = redirectTarget(domain, payloadAsObject.RelayState);
-          console.log('Redirect target:', location);
+    if (audienceValid && assertionExpiry > now) {
+      // Back to where the login started, validated: a same-host path, or
+      // with an auth host an https URL under the cookie domain.
+      const location = redirectTarget(domain, payloadAsObject.RelayState);
+      console.log('Redirect target:', location);
 
-          // Signed session token, valid for the whole session rather than the
-          // assertion window. Verified at the edge by the sso-check CloudFront
-          // Function and by the protect Lambda.
-          const sessionToken = signToken(userEmail, sessionExpiry / 1000, boundHost(domain));
-          console.log('Session token signed');
+      // Signed session token, valid for the whole session rather than the
+      // assertion window. Verified at the edge by the sso-check CloudFront
+      // Function and by the protect Lambda.
+      const sessionToken = signToken(userEmail, sessionExpiry / 1000, boundHost(domain));
+      console.log('Session token signed');
 
-          // Cookie expiry matches the session lifetime.
-          const cookieExpiry = new Date(sessionExpiry).toUTCString();
+      // Cookie expiry matches the session lifetime.
+      const cookieExpiry = new Date(sessionExpiry).toUTCString();
 
-          const response: CloudFrontRequestResult = {
-            status: '302',
-            statusDescription: 'Found',
-            headers: {
-              'set-cookie': [
-                {
-                  key: 'Set-Cookie',
-                  value: `${config.cookieName}=${sessionToken}; Expires=${cookieExpiry}; ${cookieAttributes()}`,
-                },
-              ],
-              location: [
-                {
-                  key: 'Location',
-                  value: location,
-                },
-              ],
-              'cache-control': [
-                {
-                  key: 'Cache-Control',
-                  value: 'no-cache, no-store, must-revalidate',
-                },
-              ],
+      const response: CloudFrontRequestResult = {
+        status: '302',
+        statusDescription: 'Found',
+        headers: {
+          'set-cookie': [
+            {
+              key: 'Set-Cookie',
+              value: `${config.cookieName}=${sessionToken}; Expires=${cookieExpiry}; ${cookieAttributes()}`,
             },
-          };
-          callback(null, response);
-        } else {
-          console.error('Invalid audience or expired assertion. Audience valid:', audienceValid, 'Assertion fresh:', assertionExpiry > now);
-          callback(null, invalidRequest);
-        }
-      })
-      .catch((error) => {
-        console.error('SAML parsing error:', error);
-        console.error('Error message:', error.message);
-        console.error('Error stack:', error.stack);
-        callback(null, invalidRequest);
-      });
+          ],
+          location: [
+            {
+              key: 'Location',
+              value: location,
+            },
+          ],
+          'cache-control': [
+            {
+              key: 'Cache-Control',
+              value: 'no-cache, no-store, must-revalidate',
+            },
+          ],
+        },
+      };
+      return response;
+    } else {
+      console.error('Invalid audience or expired assertion. Audience valid:', audienceValid, 'Assertion fresh:', assertionExpiry > now);
+      return invalidRequest;
+    }
   } catch (error) {
     console.error('ACS handler error:', error);
-    callback(null, invalidRequest);
+    console.error('Error message:', (error as Error).message);
+    console.error('Error stack:', (error as Error).stack);
+    return invalidRequest;
   }
 };

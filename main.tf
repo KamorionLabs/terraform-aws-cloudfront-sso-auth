@@ -237,7 +237,7 @@ resource "aws_lambda_function" "protect" {
   description   = "Lambda@Edge - Validate SSO authentication cookie"
   role          = aws_iam_role.lambda_edge.arn
   handler       = "handlers/protect.handler"
-  runtime       = "nodejs22.x"
+  runtime       = "nodejs24.x"
   timeout       = 5
   memory_size   = var.lambda_memory_size.protect
 
@@ -259,7 +259,7 @@ resource "aws_lambda_function" "acs" {
   description   = "Lambda@Edge - Handle SAML Assertion Consumer Service"
   role          = aws_iam_role.lambda_edge.arn
   handler       = "handlers/acs.handler"
-  runtime       = "nodejs22.x"
+  runtime       = "nodejs24.x"
   timeout       = 5
   memory_size   = var.lambda_memory_size.acs
 
@@ -281,7 +281,7 @@ resource "aws_lambda_function" "metadata" {
   description   = "Lambda@Edge - Return SAML Service Provider metadata"
   role          = aws_iam_role.lambda_edge.arn
   handler       = "handlers/metadata.handler"
-  runtime       = "nodejs22.x"
+  runtime       = "nodejs24.x"
   timeout       = 5
   memory_size   = var.lambda_memory_size.metadata
 
@@ -303,7 +303,7 @@ resource "aws_lambda_function" "login" {
   description   = "Lambda@Edge - Start the SAML login flow"
   role          = aws_iam_role.lambda_edge.arn
   handler       = "handlers/login.handler"
-  runtime       = "nodejs22.x"
+  runtime       = "nodejs24.x"
   timeout       = 5
   memory_size   = var.lambda_memory_size.login
 

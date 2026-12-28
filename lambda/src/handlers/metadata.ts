@@ -25,12 +25,11 @@ const invalidRequest: CloudFrontRequestResult = {
  * Returns the SAML Service Provider metadata.xml
  * This is used by Identity Center to configure the SAML application.
  */
-export const handler: CloudFrontRequestHandler = (event, context, callback) => {
+export const handler: CloudFrontRequestHandler = async (event) => {
   try {
     const domain = getDomain(event.Records[0].cf.request.headers);
     if (!domain) {
-      callback(null, invalidRequest);
-      return;
+      return invalidRequest;
     }
 
     const sp = serviceProvider({
@@ -57,9 +56,9 @@ export const handler: CloudFrontRequestHandler = (event, context, callback) => {
       body: sp.getMetadata(),
     };
 
-    callback(null, response);
+    return response;
   } catch (error) {
     console.error('Metadata handler error:', error);
-    callback(null, invalidRequest);
+    return invalidRequest;
   }
 };
